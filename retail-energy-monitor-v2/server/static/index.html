@@ -136,6 +136,7 @@ nav a{min-width:0;white-space:nowrap;overflow:hidden;gap:12px;min-height:44px}
 </section>
 
 <section class="view" id="v-battery">
+ <div class="glass c12"><h2>DC bench voltage</h2><div class="num" id="dc-bench-voltage">–</div><div class="s" id="dc-bench-status">Waiting for a bench reading</div></div>
  <div class="glass c12"><h2>24 V DC battery</h2><div class="s" id="battery-source">Waiting for battery readings</div></div>
  <div class="glass c3"><div class="l">Voltage</div><div class="num" style="font-size:clamp(26px,3vw,38px);margin:8px 0 4px" id="bv">–</div><div class="s">V</div></div>
  <div class="glass c3"><div class="l">Current</div><div class="num" style="font-size:clamp(26px,3vw,38px);margin:8px 0 4px" id="bi">–</div><div class="s">A</div></div>
@@ -282,5 +283,23 @@ const post=(u,b)=>fetch(u,{method:'POST',headers:{'Content-Type':'application/js
 $('#add').onclick=async()=>{if(!$('#in').value.trim())return;await post('/api/intervention',{name:$('#in').value,note:$('#nt').value});$('#in').value=$('#nt').value='';load()};
 $('#sv').onclick=async()=>{await post('/api/settings',{tariff:+$('#tf').value,factor:+$('#fc').value});load()};
 $('#fd').onchange=e=>{forceDemo=e.target.checked;load()};window.del=async id=>{await fetch('/api/intervention/'+id,{method:'DELETE'});load()};
-route();load();setInterval(load,5000);
+async function loadBenchVoltage() {
+ const voltage = document.getElementById('dc-bench-voltage');
+ const status = document.getElementById('dc-bench-status');
+ try {
+  const response = await fetch('/api/dc/voltage/dashboard', {cache: 'no-store'});
+  if (!response.ok) throw new Error('Bench telemetry unavailable');
+  const reading = await response.json();
+  voltage.textContent = reading ? reading.voltage_v.toFixed(3) + ' V' : '–';
+  status.textContent = reading
+   ? 'Last bench sample · ' + new Date(reading.sampled_at).toLocaleString()
+   : 'Waiting for a bench reading';
+ } catch {
+  voltage.textContent = '–';
+  status.textContent = 'Bench telemetry unavailable';
+ } finally {
+  setTimeout(loadBenchVoltage, 5000);
+ }
+}
+route();load();setInterval(load,5000);loadBenchVoltage();
 </script></body></html>
