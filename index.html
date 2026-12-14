@@ -128,6 +128,7 @@ nav a{min-width:0;white-space:nowrap;overflow:hidden;gap:12px;min-height:44px}
   <div class="eq"><div><span class="num" id="trees">–</span><span class="s">trees needed for a year to absorb this</span></div><div><span class="num" id="km">–</span><span class="s">km of car travel equivalent</span></div></div>
   <div class="eq"><div><span class="num" id="cm">–</span><span class="s">kg in the last 30 days</span></div><div><span class="num" id="cb">–</span><span class="s">kg avoided per day</span></div></div></div>
  <div class="glass c8 chart-tile"><div class="chart-head"><h2>Daily carbon footprint (kg CO₂e)</h2><span class="material-symbols-outlined" aria-hidden="true">show_chart</span></div><div class="ch tall"><canvas id="c4"></canvas></div></div>
+ <div class="glass c12"><h2>DC motor demo</h2><div class="num" id="dc-demo-co2">–</div><div id="dc-demo-energy">Waiting for a motor reading</div><div class="s" id="dc-demo-status"></div><div class="s">Estimated grid equivalent · 0.675 kg CO₂/kWh · CEA FY 2025–26</div></div>
 </section>
 
 <section class="view" id="v-savings">
@@ -136,7 +137,7 @@ nav a{min-width:0;white-space:nowrap;overflow:hidden;gap:12px;min-height:44px}
 </section>
 
 <section class="view" id="v-battery">
- <div class="glass c12"><h2>DC bench voltage</h2><div class="num" id="dc-bench-voltage">–</div><div class="s" id="dc-bench-status">Waiting for a bench reading</div></div>
+ <div class="glass c12"><h2>DC bench readings</h2><div class="num" id="dc-bench-voltage">–</div><div id="dc-bench-current">Current unavailable</div><div id="dc-bench-power">Power unavailable</div><div class="s" id="dc-bench-status">Waiting for a bench reading</div></div>
  <div class="glass c12"><h2>24 V DC battery</h2><div class="s" id="battery-source">Waiting for battery readings</div></div>
  <div class="glass c3"><div class="l">Voltage</div><div class="num" style="font-size:clamp(26px,3vw,38px);margin:8px 0 4px" id="bv">–</div><div class="s">V</div></div>
  <div class="glass c3"><div class="l">Current</div><div class="num" style="font-size:clamp(26px,3vw,38px);margin:8px 0 4px" id="bi">–</div><div class="s">A</div></div>
@@ -285,18 +286,37 @@ $('#sv').onclick=async()=>{await post('/api/settings',{tariff:+$('#tf').value,fa
 $('#fd').onchange=e=>{forceDemo=e.target.checked;load()};window.del=async id=>{await fetch('/api/intervention/'+id,{method:'DELETE'});load()};
 async function loadBenchVoltage() {
  const voltage = document.getElementById('dc-bench-voltage');
+ const current = document.getElementById('dc-bench-current');
+ const power = document.getElementById('dc-bench-power');
  const status = document.getElementById('dc-bench-status');
+ const demoEnergy = document.getElementById('dc-demo-energy');
+ const demoCo2 = document.getElementById('dc-demo-co2');
+ const demoStatus = document.getElementById('dc-demo-status');
  try {
   const response = await fetch('/api/dc/voltage/dashboard', {cache: 'no-store'});
   if (!response.ok) throw new Error('Bench telemetry unavailable');
   const reading = await response.json();
   voltage.textContent = reading ? reading.voltage_v.toFixed(3) + ' V' : '–';
+  current.textContent = Number.isFinite(reading?.current_a) ? reading.current_a.toFixed(3) + ' A' : 'Current unavailable';
+  power.textContent = Number.isFinite(reading?.power_w) ? reading.power_w.toFixed(3) + ' W' : 'Power unavailable';
+  demoEnergy.textContent = Number.isFinite(reading?.demo_energy_wh) ? reading.demo_energy_wh.toFixed(4) + ' Wh this run' : 'Waiting for a motor reading';
+  demoCo2.textContent = Number.isFinite(reading?.demo_grid_co2_g) ? reading.demo_grid_co2_g.toFixed(4) + ' g CO₂' : '–';
+  const sampledAt = reading ? new Date(reading.sampled_at) : null;
+  const sampleLabel = sampledAt && Date.now() - sampledAt.getTime() > 20000 ? 'Stale · ' : 'Last bench sample · ';
   status.textContent = reading
-   ? 'Last bench sample · ' + new Date(reading.sampled_at).toLocaleString()
+   ? sampleLabel + sampledAt.toLocaleString()
    : 'Waiting for a bench reading';
+  demoStatus.textContent = Number.isFinite(reading?.demo_energy_wh)
+   ? status.textContent + (reading.demo_skipped_intervals ? ' · Gaps excluded: ' + reading.demo_skipped_intervals : '')
+   : '';
  } catch {
   voltage.textContent = '–';
+  current.textContent = 'Current unavailable';
+  power.textContent = 'Power unavailable';
   status.textContent = 'Bench telemetry unavailable';
+  demoEnergy.textContent = 'Motor energy unavailable';
+  demoCo2.textContent = '–';
+  demoStatus.textContent = status.textContent;
  } finally {
   setTimeout(loadBenchVoltage, 5000);
  }
