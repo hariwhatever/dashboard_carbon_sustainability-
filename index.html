@@ -112,18 +112,21 @@ nav a{min-width:0;white-space:nowrap;overflow:hidden;gap:12px;min-height:44px}
 </section>
 
 <section class="view" id="v-live">
+ <div class="glass c12"><h2>SELEC room feeder · live AC</h2><div class="st4"><div><div class="l">Voltage</div><span class="num" id="selec-live-0">–</span> <span class="unit">V</span></div><div><div class="l">Current</div><span class="num" id="selec-live-1">–</span> <span class="unit">A</span></div><div><div class="l">Active power</div><span class="num" id="selec-live-2">–</span> <span class="unit">W</span></div></div><div class="s" id="selec-live-status" role="status">Waiting for a meter reading</div></div>
  <div class="glass c8 chart-tile"><div class="chart-head"><h2>Live power by circuit · last 2 hours (W)</h2><span class="material-symbols-outlined" aria-hidden="true">show_chart</span></div><div class="ch tall"><canvas id="c1"></canvas></div></div>
  <div class="glass c4"><h2>Electrical</h2><div id="elec"></div></div>
  <div class="glass c12"><h2>Circuit load right now</h2><div class="gs" id="gauges"></div></div>
 </section>
 
 <section class="view" id="v-energy">
+ <div class="glass c12"><h2>SELEC room feeder · energy</h2><div class="st4"><div><div class="l">Meter import counter</div><span class="num" id="selec-energy-0">–</span> <span class="unit">kWh</span></div><div><div class="l">Tracked since first reading</div><span class="num" id="selec-energy-1">–</span> <span class="unit">kWh</span></div></div><div class="s" id="selec-energy-status" role="status">Waiting for a meter reading</div></div>
  <div class="glass c12"><div class="st4" id="est"></div></div>
  <div class="glass c6 chart-tile"><div class="chart-head"><h2>Daily energy by circuit (kWh)</h2><span class="material-symbols-outlined" aria-hidden="true">bar_chart</span></div><div class="ch tall"><canvas id="c2"></canvas></div></div>
  <div class="glass c6 chart-tile"><div class="chart-head"><h2>Average load by hour · 7 days (W)</h2><span class="material-symbols-outlined" aria-hidden="true">bar_chart</span></div><div class="ch tall"><canvas id="c3"></canvas></div></div>
 </section>
 
 <section class="view" id="v-carbon">
+ <div class="glass c12"><h2>SELEC room feeder · estimated grid CO₂</h2><div class="st4"><div><div class="l">Estimated emissions</div><span class="num" id="selec-carbon-0">–</span> <span class="unit">kg CO₂</span></div><div><div class="l">Tracked energy</div><span class="num" id="selec-carbon-1">–</span> <span class="unit">kWh</span></div></div><div class="s" id="selec-carbon-status" role="status">Waiting for a meter reading</div></div>
  <div class="glass c4"><div class="l">Carbon emitted today</div><div><span class="num" style="font-size:clamp(54px,8vw,84px)" id="cc">–</span><span class="unit">kg</span></div><div class="s" id="cfac"></div>
   <div class="eq"><div><span class="num" id="trees">–</span><span class="s">trees needed for a year to absorb this</span></div><div><span class="num" id="km">–</span><span class="s">km of car travel equivalent</span></div></div>
   <div class="eq"><div><span class="num" id="cm">–</span><span class="s">kg in the last 30 days</span></div><div><span class="num" id="cb">–</span><span class="s">kg avoided per day</span></div></div></div>
@@ -322,4 +325,46 @@ async function loadBenchVoltage() {
  }
 }
 route();load();setInterval(load,5000);loadBenchVoltage();
-</script></body></html>
+</script>
+<script>
+(() => {
+  const outputs = {
+    live: [['v', 1], ['i', 3], ['p', 0]],
+    energy: [['e', 3], ['tracked_kwh', 3]],
+    carbon: [['grid_co2_kg', 3], ['tracked_kwh', 3]]
+  };
+  function render(reading, message) {
+    for (const [view, fields] of Object.entries(outputs)) {
+      fields.forEach(([field, precision], index) => {
+        const value = reading?.[field];
+        document.getElementById('selec-' + view + '-' + index).textContent =
+          Number.isFinite(value) ? value.toFixed(precision) : '–';
+      });
+      const detail = view === 'carbon' && reading ?
+        ' · CEA FY 2025–26 · ' + reading.grid_factor + ' kg CO₂/kWh' : '';
+      document.getElementById('selec-' + view + '-status').textContent = message + detail;
+    }
+  }
+  async function refresh() {
+    try {
+      const response = await fetch('/api/ac/selec', {cache: 'no-store', signal: AbortSignal.timeout(8000)});
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      const reading = await response.json();
+      if (!reading) {
+        render(null, 'Waiting for the first SELEC reading');
+      } else {
+        const time = new Date(reading.ts * 1000).toLocaleString();
+        const stale = reading.stale || Date.now() - reading.ts * 1000 > 30000;
+        const resets = reading.counter_resets ? ' · Meter counter reset detected' : '';
+        render(reading, (stale ? 'Stale · last reading ' : 'Live · ') + time + resets);
+      }
+    } catch {
+      render(null, 'SELEC telemetry is unavailable');
+    } finally {
+      setTimeout(refresh, 5000);
+    }
+  }
+  refresh();
+})();
+</script>
+</body></html>
