@@ -5,6 +5,7 @@ from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 from dc_telemetry import create_router
+from selec_telemetry import router as selec_router
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 KEY = os.environ.get("API_KEY", "demo-key")
@@ -18,6 +19,7 @@ DEFAULTS = {"tariff": "8.0", "factor": "0.71", "tz": "19800"}  # Rs/kWh, kgCO2e/
 CH_NAMES = {1: "Lighting", 2: "Air conditioning", 3: "Refrigeration"}
 app = FastAPI(title="Retail Energy Monitor")
 app.include_router(create_router())
+app.include_router(selec_router)
 
 def cfg():
     s = dict(DEFAULTS); s.update({r["k"]: r["v"] for r in db.execute("select k,v from settings")})
